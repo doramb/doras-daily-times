@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-# Dora's Daily Times: jornal diario para Kindle, montado pelo Calibre.
+# Dora's Daily Times: jornal diario para Kindle, montado pelo Calibre. Versao 2 (dez/2026).
 #
 # PARA MUDAR O JORNAL, mexa so no bloco "AJUSTES" abaixo.
 
@@ -17,73 +17,130 @@ NOME_DO_JORNAL = "Dora's Daily Times"
 JANELA_HORAS = 30
 
 # Maximo de materias por secao, na ordem em que aparecem no jornal.
+# Para tirar uma secao, troque o numero por 0.
 SECOES = [
     ('Inscrições e editais', 3),
-    ('Brasil', 3),
-    ('Mundo', 3),
+    ('Brasil', 4),
+    ('Mundo', 4),
+    ('Manchetes internacionais', 1),
     ('Cinema e festivais', 3),
+    ('Em cartaz em Natal', 1),
     ('Artes visuais', 2),
     ('Moda', 2),
     ('Natal e RN', 2),
     ('Políticas do audiovisual', 2),
-    ('Ensaio de domingo', 1),
+    ('Leitura de domingo', 1),
 ]
 
-# Ensaios em ingles do WeimarCinema.org: um por domingo.
-# Para tirar a secao, troque True por False.
-ENSAIO_DE_DOMINGO = True
+# Leitura de domingo: tempo maximo de leitura, em minutos.
+LEITURA_MAX_MINUTOS = 15
+
+# Em cartaz em Natal: dia da semana em que sai (0 = segunda ... 3 = quinta).
+DIA_EM_CARTAZ = 3
+CINEMAS_DE_NATAL = [
+    ('Cinemark Midway', 'https://www.adorocinema.com/programacao/cinema-F0177/'),
+    ('Moviecom Praia Shopping', 'https://www.adorocinema.com/programacao/cinema-F0331/'),
+    ('Cinépolis Natal Shopping', 'https://www.adorocinema.com/programacao/cinema-F0592/'),
+    ('Cineflix Partage Norte', 'https://www.adorocinema.com/programacao/cinema-G01TO/'),
+]
+
+# Manchetes internacionais: titulo e resumo, na lingua original (os sites
+# sao para assinantes, entao o texto inteiro nao chega ao Kindle).
+MANCHETES = [
+    ('The New York Times', ['https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml']),
+    ('The Washington Post', ['https://feeds.washingtonpost.com/rss/world']),
+    ('Le Monde diplomatique', ['https://www.monde-diplomatique.fr/rss/', 'https://www.monde-diplomatique.fr/recents.xml']),
+    ('Le Figaro', ['https://www.lefigaro.fr/rss/figaro_actualites.xml']),
+    ('El País', ['https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada']),
+]
+MANCHETES_POR_JORNAL = 3
 
 # Filtros de assunto, para sites que misturam temas.
 CINEMA = re.compile(
     r'cinema|cineast|film|curta-?metrag|longa-?metrag|\bcurtas?\b|\blongas?\b|audiovisual|roteir'
     r'|document[aá]ri|festival|\bmostra\b|cine[ -]|ancine|oscar|berlinale|cannes|diretora', re.I)
+FESTIVAL = re.compile(
+    r'festiva|\bmostra\b|cine-?pe\b|gramado|bras[ií]lia do cinema|tiradentes|aruanda|berlinale|cannes|veneza'
+    r'|toronto|sundance|oscar|globo de ouro|grande otelo|premia[cç]', re.I)
+# Para o AdoroCinema: festivais, premios e indicacoes.
+PREMIOS = re.compile(FESTIVAL.pattern + r'|pr[eê]mio|indicad|indica[cç](?:[oõ]es|[aã]o) (?:a|ao|para)|vencedor|vence ', re.I)
 ARTES = re.compile(
     r'exposi[cç]|artes? visua|artes? pl[aá]stic|arte contempor|\bartistas? (?:visua|pl[aá]stic)|pinacoteca|museu|galeria'
     r'|\bbienal|curador|escultur|pintor|pintura|grafit|gravura|instala[cç][aã]o art|\bmasp\b|\bmam\b|inhotim|ateli', re.I)
+# O que nao interessa: grade de TV e programacao de cinema local.
+BLOQUEIO = re.compile(
+    r'em cartaz|programa[cç][aã]o|\bna tv\b|na globo|sess[aã]o da tarde|tela quente|coruj[aã]o'
+    r'|temperatura m[aá]xima|supercine|cinema especial|filmes? (?:para (?:ver|assistir) )?hoje|onde assistir'
+    r'|streaming|estreias? da semana|filmes? de natal|natalin', re.I)
+# Excecao ao bloqueio: o que e de Natal (RN).
+NATAL_RN = re.compile(r'em natal\b|natal ?\(rn\)|natal/rn|\brn\b|potiguar|cin[eé]polis|moviecom|cinemark|cineflix', re.I)
 
-# Semana sem novidade: estas secoes mostram a materia mais recente dos ultimos 7 dias
-# (ela pode se repetir de um dia para o outro).
+# Semana sem novidade: estas secoes mostram a materia mais recente dos ultimos 7 dias.
 NUNCA_VAZIAS = ('Artes visuais', 'Moda')
 
-# Cada fonte: (secao, nome, endereco, padrao do link da materia, filtro de assunto)
+# Cada fonte: (secao, nome, [enderecos], padrao do link da materia, filtro de assunto)
+# Se houver mais de um endereco, usa o primeiro que funcionar.
 FONTES = [
-    ('Brasil', 'g1', 'https://g1.globo.com/rss/g1/brasil/', r'g1\.globo\.com/.+\.ghtml', None),
-    ('Mundo', 'g1', 'https://g1.globo.com/rss/g1/mundo/', r'g1\.globo\.com/.+\.ghtml', None),
-    ('Cinema e festivais', 'O POVO', 'https://www.opovo.com.br/vidaearte',
-     r'www\.opovo\.com\.br/vidaearte/(?:[a-z-]+/)?\d{4}/\d\d/\d\d/.+\.html', CINEMA),
-    ('Cinema e festivais', 'Correio da Manhã', 'https://www.correiodamanha.com.br/cultura/cinema',
+    ('Brasil', 'Agência Brasil', ['https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml'],
+     r'agenciabrasil\.ebc\.com\.br/(?!internacional/).+', None),
+    ('Mundo', 'BBC News Brasil', ['https://feeds.bbci.co.uk/portuguese/rss.xml'],
+     r'bbc\.(?:com|co\.uk)/portuguese/', None),
+    ('Mundo', 'DW Brasil', ['https://rss.dw.com/rdf/rss-br-all', 'https://rss.dw.com/xml/rss-br-all',
+                            'https://rss.dw.com/atom/rss-br-all'],
+     r'dw\.com/pt-br/', None),
+    ('Mundo', 'Agência Brasil', ['https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml'],
+     r'agenciabrasil\.ebc\.com\.br/internacional/', None),
+    ('Cinema e festivais', 'Rolling Stone Brasil', ['https://rollingstone.com.br/canal/cinema/'],
+     r'rollingstone\.com\.br/cinema/[a-z0-9]+(?:-[a-z0-9]+)+/?$', None),
+    ('Cinema e festivais', 'AdoroCinema', ['https://www.adorocinema.com/noticias/filmes/cat-23007/'],
+     r'adorocinema\.com/noticias/filmes/noticia-\d+/?$', PREMIOS),
+    ('Cinema e festivais', 'Correio da Manhã', ['https://www.correiodamanha.com.br/cultura/cinema'],
      r'correiodamanha\.com\.br/cultura/cinema/\d{4}/\d\d/\d+-.+\.html', None),
-    ('Cinema e festivais', 'Folha de Pernambuco', 'https://www.folhape.com.br/cultura/',
-     r'www\.folhape\.com\.br/cultura/[^/]+/\d+/?$', CINEMA),
-    ('Natal e RN', 'Agora RN', 'https://agorarn.com.br/cultura/',
+    ('Natal e RN', 'Agora RN', ['https://agorarn.com.br/cultura/'],
      r'agorarn\.com\.br/cultura/[a-z0-9]+(?:-[a-z0-9]+){2,}/?$', None),
-    ('Artes visuais', 'Exame', 'https://exame.com/arquivo/artes-visuais/',
+    ('Artes visuais', 'Exame', ['https://exame.com/arquivo/artes-visuais/'],
      r'exame\.com/[a-z-]+/[a-z0-9]+(?:-[a-z0-9]+){2,}/?$', None),
-    ('Artes visuais', 'Sopa Cultural', 'https://sopacultural.com/category/exposicao/',
+    ('Artes visuais', 'Sopa Cultural', ['https://sopacultural.com/category/exposicao/'],
      r'sopacultural\.com/[a-z0-9]+(?:-[a-z0-9]+){3,}/?$', None),
-    ('Artes visuais', 'CNN Brasil', 'https://www.cnnbrasil.com.br/style/artes/',
+    ('Artes visuais', 'CNN Brasil', ['https://www.cnnbrasil.com.br/style/artes/'],
      r'cnnbrasil\.com\.br/style/artes/[a-z0-9]+(?:-[a-z0-9]+){2,}/?$', None),
-    ('Artes visuais', 'O POVO', 'https://www.opovo.com.br/vidaearte',
+    ('Artes visuais', 'O POVO', ['https://www.opovo.com.br/vidaearte'],
      r'www\.opovo\.com\.br/vidaearte/(?:[a-z-]+/)?\d{4}/\d\d/\d\d/.+\.html', ARTES),
-    ('Moda', 'ELLE Brasil', 'https://elle.com.br/moda',
+    ('Moda', 'ELLE Brasil', ['https://elle.com.br/moda'],
      r'elle\.com\.br/moda/[a-z0-9]+(?:-[a-z0-9]+)+/?$', None),
-    ('Moda', 'CNN Brasil', 'https://www.cnnbrasil.com.br/style/moda/',
+    ('Moda', 'CNN Brasil', ['https://www.cnnbrasil.com.br/style/moda/'],
      r'cnnbrasil\.com\.br/style/moda/[a-z0-9]+(?:-[a-z0-9]+){2,}/?$', None),
-    ('Moda', 'ELLE Desfiles', 'https://elle.com.br/desfiles',
+    ('Moda', 'ELLE Desfiles', ['https://elle.com.br/desfiles'],
      r'elle\.com\.br/desfiles/[a-z0-9]+(?:-[a-z0-9]+)+/?$', None),
-    ('Políticas do audiovisual', 'Ancine', 'https://www.gov.br/ancine/pt-br/assuntos/noticias',
+    ('Políticas do audiovisual', 'Ancine', ['https://www.gov.br/ancine/pt-br/assuntos/noticias'],
      r'gov\.br/ancine/pt-br/assuntos/noticias/[a-z0-9]+(?:-[a-z0-9]+){2,}/?$', None),
-    ('Políticas do audiovisual', 'Ministério da Cultura', 'https://www.gov.br/cultura/pt-br/assuntos/noticias',
+    ('Políticas do audiovisual', 'Ministério da Cultura', ['https://www.gov.br/cultura/pt-br/assuntos/noticias'],
      r'gov\.br/cultura/pt-br/assuntos/noticias/[a-z0-9]+(?:-[a-z0-9]+){2,}/?$', CINEMA),
 ]
 
-# Entra se a secao Brasil ou Mundo ficar vazia (g1 fora do ar ou bloqueado).
-RESERVA = 'https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml'
+# Secoes em que vale o filtro de TV e de programacao de cinema.
+SECOES_FILTRADAS = ('Cinema e festivais', 'Natal e RN', 'Inscrições e editais')
+
+# Leitura de domingo: artigos do Le Monde Diplomatique Brasil (preferindo cultura e cinema).
+LEITURA_FONTE = 'https://diplomatique.org.br/online/'
+LEITURA_PADRAO = (r'diplomatique\.org\.br/(?!tv/|edicao/|online/|categoria/|tag/|autor/|cultura-paulista/)'
+                  r'[a-z0-9]+(?:-[a-z0-9]+){3,}/?$')
+CULTURA = re.compile(r'cinema|film|arte|cultur|literat|m[uú]sica|teatro|livro|museu|fotograf', re.I)
 # ===================== FIM DOS AJUSTES =====================
 
 CHAMADA = re.compile(
     r'inscri[cç]|\bedita(?:l|is)\b|chamada p[uú]blica|convocat[oó]ria|resid[eê]ncia art[ií]stica', re.I)
 BRT = timezone(timedelta(hours=-3))
+MESES = {m: i + 1 for i, m in enumerate(
+    'janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro'.split())}
+MESES['marco'] = 3
+
+def local(tag):
+    return tag.rsplit('}', 1)[-1].lower() if isinstance(tag, str) else ''
+
+
+def esc(texto):
+    return (texto or '').replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
 
 
 class DorasDailyTimes(BasicNewsRecipe):
@@ -105,12 +162,28 @@ class DorasDailyTimes(BasicNewsRecipe):
     scale_news_images = (800, 800)
     simultaneous_downloads = 3
     timeout = 40
-    extra_css = 'h1{font-size:1.5em} p{margin:0 0 .6em} .calibre_feed_description{font-style:italic}'
+    extra_css = ('h1{font-size:1.5em} h3{margin:1em 0 .2em} p{margin:0 0 .6em} .meta{font-size:.85em;color:#555}'
+                 ' .calibre_feed_description{font-style:italic}')
 
     # ---------- utilidades ----------
     def baixa(self, url):
         raw = self.index_to_soup(url, raw=True)
         return raw.decode('utf-8', 'replace') if isinstance(raw, bytes) else raw
+
+    def extract_readable_article(self, html, url):
+        # Paginas montadas pela propria receita nao passam pela limpeza automatica.
+        if url and url.startswith('file:'):
+            return html
+        return BasicNewsRecipe.extract_readable_article(self, html, url)
+
+    def pagina_local(self, titulo, corpo):
+        from calibre.ptempfile import PersistentTemporaryFile
+        html = ('<html><head><meta charset="utf-8"><title>%s</title></head><body><h1>%s</h1>%s</body></html>'
+                % (esc(titulo), esc(titulo), corpo))
+        arq = PersistentTemporaryFile('_gazeta.html')
+        arq.write(html.encode('utf-8'))
+        arq.close()
+        return 'file://' + arq.name
 
     @staticmethod
     def le_data(texto):
@@ -127,7 +200,6 @@ class DorasDailyTimes(BasicNewsRecipe):
         if m:
             d, mes, a, h, mi = m.groups()
             try:
-                # sem hora: considera o fim do dia
                 return datetime(int(a), int(mes), int(d), int(h or 23), int(mi or 59), tzinfo=BRT)
             except ValueError:
                 return None
@@ -152,20 +224,40 @@ class DorasDailyTimes(BasicNewsRecipe):
         m = re.search(r'Publicad[oa]\s+(?:em|às)?[^<]{0,40}?(\d\d/\d\d/\d{4}.{0,15})', texto)
         return self.le_data(m.group(1) if m else '')
 
-    def recente(self, data):
-        return data is not None and self.agora - data <= timedelta(hours=JANELA_HORAS)
+    def recente(self, data, horas=None):
+        return data is not None and self.agora - data <= timedelta(hours=horas or JANELA_HORAS)
+
+    def quando(self, data):
+        return data.astimezone(BRT).strftime('%d/%m, %Hh%M') if data else ''
 
     # ---------- coleta ----------
     def itens_rss(self, url):
+        """Le RSS 2.0, RDF e Atom. Devolve (titulo, link, data, resumo)."""
         from lxml import etree
         raiz = etree.fromstring(
             self.baixa(url).strip().encode('utf-8'),
             parser=etree.XMLParser(recover=True, resolve_entities=False, no_network=True, encoding='utf-8'))
-        for item in raiz.iter('item'):
-            titulo = (item.findtext('title') or '').strip()
-            link = (item.findtext('link') or '').strip()
+        for item in raiz.iter():
+            if local(item.tag) not in ('item', 'entry'):
+                continue
+            campos = {}
+            for filho in item:
+                nome = local(filho.tag)
+                if nome == 'link' and filho.get('href'):
+                    if filho.get('rel') in (None, 'alternate'):
+                        campos.setdefault('link', filho.get('href'))
+                    continue
+                campos.setdefault(nome, (filho.text or '').strip())
+            titulo, link = campos.get('title', ''), campos.get('link', '')
+            data = None
+            for chave in ('pubdate', 'date', 'published', 'updated'):
+                data = self.le_data(campos.get(chave))
+                if data:
+                    break
+            resumo = re.sub(r'<[^>]+>', ' ', campos.get('description') or campos.get('summary') or '')
+            resumo = re.sub(r'\s+', ' ', resumo).strip()
             if titulo and link:
-                yield titulo, link, self.le_data(item.findtext('pubDate'))
+                yield titulo, link, data, resumo
 
     def itens_pagina(self, url, padrao):
         melhores, ordem = {}, []
@@ -179,22 +271,41 @@ class DorasDailyTimes(BasicNewsRecipe):
             if link not in melhores:
                 melhores[link] = ''
                 ordem.append(link)
-            # o mesmo link costuma aparecer na foto, no titulo e no resumo
             if len(titulo) > 15 and (not melhores[link] or len(titulo) < len(melhores[link])):
                 melhores[link] = titulo
         for link in ordem:
             if melhores[link]:
-                yield melhores[link], link, None
+                yield melhores[link], link, None, ''
+
+    def eh_rss(self, url):
+        return bool(re.search(r'rss|feed|\.xml|/atom/', url))
+
+    def primeiro_que_funciona(self, urls, padrao):
+        erro = None
+        for url in urls:
+            try:
+                itens = list(self.itens_rss(url) if self.eh_rss(url) else self.itens_pagina(url, padrao))
+                if itens:
+                    return itens
+            except Exception as e:
+                erro = e
+        raise erro or ValueError('nenhum item encontrado')
+
+    def bloqueada(self, secao, titulo):
+        if secao not in SECOES_FILTRADAS or not BLOQUEIO.search(titulo):
+            return False
+        return not (FESTIVAL.search(titulo) or NATAL_RN.search(titulo))
 
     def coleta(self, fonte, limite):
-        secao, nome, url, padrao, filtro = fonte
-        eh_rss = '/rss/' in url
-        itens = self.itens_rss(url) if eh_rss else self.itens_pagina(url, padrao)
+        secao, nome, urls, padrao, filtro = fonte
         achadas, visitadas = [], 0
-        for titulo, link, data in itens:
+        for titulo, link, data, _ in self.primeiro_que_funciona(urls, padrao):
             if not re.search(padrao, link):
                 continue
             if filtro and not (filtro.search(titulo) or (filtro is CINEMA and CHAMADA.search(titulo))):
+                continue
+            if self.bloqueada(secao, titulo):
+                self.log('Bloqueada:', titulo)
                 continue
             if data is None:
                 if visitadas >= 12:
@@ -207,8 +318,7 @@ class DorasDailyTimes(BasicNewsRecipe):
                     continue
             if data is None:
                 continue
-            materia = {'title': titulo, 'url': link, 'description': nome,
-                       'date': data.astimezone(BRT).strftime('%d/%m, %Hh%M')}
+            materia = {'title': titulo, 'url': link, 'description': nome, 'date': self.quando(data)}
             if self.recente(data):
                 achadas.append(materia)
             elif secao in NUNCA_VAZIAS and self.agora - data <= timedelta(days=7):
@@ -219,75 +329,178 @@ class DorasDailyTimes(BasicNewsRecipe):
                 break
         return achadas
 
-    def ensaio(self):
-        base = 'https://weimarcinema.org/'
-        vistos = []
-        soup = self.index_to_soup(base)
-        for a in soup.find_all('a', href=True):
-            link = urljoin(base, a['href']).split('#')[0]
+    # ---------- paginas especiais ----------
+    def manchetes(self):
+        blocos = []
+        for jornal, urls in MANCHETES:
+            try:
+                itens = []
+                for url in urls:
+                    try:
+                        itens = list(self.itens_rss(url))
+                    except Exception:
+                        itens = []
+                    if itens:
+                        break
+                itens = [i for i in itens if i[2] is None or self.recente(i[2], 48)][:MANCHETES_POR_JORNAL]
+                if not itens:
+                    raise ValueError('sem manchetes recentes')
+                partes = ['<h2>%s</h2>' % esc(jornal)]
+                for titulo, link, data, resumo in itens:
+                    palavras = resumo.split()
+                    if len(palavras) > 70:
+                        resumo = ' '.join(palavras[:70]) + '…'
+                    partes.append('<h3>%s</h3><p>%s</p><p class="meta">%s</p>'
+                                  % (esc(titulo), esc(resumo), esc(self.quando(data))))
+                blocos.append(''.join(partes))
+                self.log('MANCHETES OK', jornal)
+            except Exception as e:
+                self.log.warn('MANCHETES FALHOU', jornal, e)
+        if not blocos:
+            return []
+        url = self.pagina_local('Manchetes internacionais', ''.join(blocos))
+        return [{'title': 'Manchetes internacionais', 'url': url,
+                 'description': 'Títulos e resumos, na língua original', 'date': ''}]
+
+    def filmes_do_cinema(self, url):
+        soup = self.index_to_soup(url)
+        filmes = []
+        for h2 in soup.find_all('h2'):
+            a = h2.find('a', href=re.compile(r'^(?:https?://www\.adorocinema\.com)?/filmes/filme-\d+/?$'))
+            if not a:
+                continue
             titulo = re.sub(r'\s+', ' ', self.tag_to_string(a)).strip()
-            if re.search(r'weimarcinema\.org/essay/[^/]+/?$', link) and len(titulo) > 15 \
-                    and link not in [v['url'] for v in vistos]:
-                vistos.append({'title': titulo, 'url': link, 'description': 'WeimarCinema.org', 'date': ''})
-        if not vistos:
-            raise ValueError('nenhum ensaio encontrado')
-        return [vistos[self.agora.isocalendar()[1] % len(vistos)]]
+            # sobe ate o bloco que contem so este filme
+            bloco = h2
+            while bloco.parent is not None and len(bloco.parent.find_all(
+                    'h2', recursive=True)) <= 1 and bloco.parent.name not in ('body', 'main'):
+                bloco = bloco.parent
+            linhas = [l.strip() for l in bloco.get_text('\n').split('\n') if l.strip() and l.strip() not in '|,']
+            texto = ' '.join(linhas)
+            m = re.search(r'(\d{1,2}) de ([a-zç]+) de (\d{4})', texto, re.I)
+            lancamento = None
+            if m and m.group(2).lower() in MESES:
+                lancamento = datetime(int(m.group(3)), MESES[m.group(2).lower()], int(m.group(1)), tzinfo=BRT)
+            direcao = ''
+            m = re.search(r'Dire[cç][aã]o:\s*(.+?)(?:\s+Elenco:|\s+N[aã]o recomendado|\s+Livre|\s+Usu[aá]rios|$)', texto)
+            if m:
+                direcao = re.sub(r'\s*,\s*', ', ', m.group(1)).strip(' ,')
+            pais = ''
+            m = re.search(r'\d{4}\s+\d+h ?\d*min\s+(.+?)\s+Dire[cç]', texto)
+            if m:
+                pais = m.group(1).split()[-1] if m.group(1).split() else ''
+            sinopse = max((l for l in linhas if len(l) > 80 and l != titulo), key=len, default='')
+            filmes.append({'titulo': titulo, 'lancamento': lancamento, 'direcao': direcao,
+                           'sinopse': sinopse, 'pais': pais})
+        return filmes
+
+    def em_cartaz(self):
+        todos = {}
+        for cinema, url in CINEMAS_DE_NATAL:
+            try:
+                for f in self.filmes_do_cinema(url):
+                    item = todos.setdefault(f['titulo'], dict(f, cinemas=[]))
+                    if cinema not in item['cinemas']:
+                        item['cinemas'].append(cinema)
+                self.log('EM CARTAZ OK', cinema)
+            except Exception as e:
+                self.log.warn('EM CARTAZ FALHOU', cinema, e)
+        if not todos:
+            raise ValueError('nenhum filme encontrado')
+
+        def estreia(f):
+            return f['lancamento'] is not None and timedelta(0) <= self.agora - f['lancamento'] <= timedelta(days=7)
+
+        ordem = sorted(todos.values(), key=lambda f: (not estreia(f), f['pais'] != 'Brasil', f['titulo'].lower()))
+        partes = []
+        for f in ordem:
+            meta = []
+            if estreia(f):
+                meta.append('ESTREIA')
+            if f['pais']:
+                meta.append(f['pais'])
+            if f['direcao']:
+                meta.append('Direção: ' + f['direcao'])
+            partes.append('<h3>%s</h3><p class="meta">%s</p>%s<p class="meta">Onde: %s</p>' % (
+                esc(f['titulo']), esc(' · '.join(meta)),
+                ('<p>%s</p>' % esc(f['sinopse'])) if f['sinopse'] else '', esc(', '.join(f['cinemas']))))
+        corpo = '<p class="meta">Filmes nas salas de Natal nesta semana. Horários no AdoroCinema ou no app do cinema.</p>'
+        url = self.pagina_local('Em cartaz em Natal', corpo + ''.join(partes))
+        return [{'title': 'Em cartaz em Natal', 'url': url, 'description': '%d filmes' % len(todos), 'date': ''}]
+
+    def palavras(self, html):
+        corpo = re.sub(r'(?is)<(script|style|nav|footer|header|aside).*?</\1>', ' ', html)
+        paragrafos = re.findall(r'(?is)<p[^>]*>(.*?)</p>', corpo)
+        return sum(len(re.sub(r'<[^>]+>', ' ', p).split()) for p in paragrafos)
+
+    def leitura(self):
+        candidatos = list(self.itens_pagina(LEITURA_FONTE, LEITURA_PADRAO))[:10]
+        candidatos.sort(key=lambda c: not CULTURA.search(c[0]))
+        limite = LEITURA_MAX_MINUTOS * 200
+        for titulo, link, _, _ in candidatos:
+            try:
+                html = self.baixa(link)
+            except Exception:
+                continue
+            data = self.data_da_pagina(html)
+            if data is not None and not self.recente(data, 24 * 21):
+                continue
+            n = self.palavras(html)
+            # menos de 400 palavras costuma ser texto so para assinantes
+            if 400 <= n <= limite:
+                return [{'title': titulo, 'url': link, 'description': 'Le Monde Diplomatique Brasil',
+                         'date': '%d min de leitura' % max(1, round(n / 200))}]
+            self.log('Leitura de domingo descartada (%d palavras):' % n, titulo)
+        raise ValueError('nenhum artigo com ate %d minutos' % LEITURA_MAX_MINUTOS)
 
     # ---------- montagem ----------
     def parse_index(self):
         self.agora = datetime.now(BRT)
+        limites = dict(SECOES)
         por_secao = {nome: [] for nome, _ in SECOES}
         falhas = []
         self.da_semana = {}
 
         for fonte in FONTES:
+            if not limites.get(fonte[0]):
+                continue
             try:
                 achadas = self.coleta(fonte, 6)
                 self.log('FONTE OK   ', fonte[1], '|', fonte[0], '|', len(achadas), 'recentes')
-                # alterna as fontes dentro da secao, para nenhuma ocupar tudo
                 por_secao.setdefault(fonte[0], []).append(achadas)
             except Exception as e:
                 falhas.append(fonte[1])
-                self.log.warn('FONTE FALHOU', fonte[1], '|', fonte[2], '|', e)
+                self.log.warn('FONTE FALHOU', fonte[1], '|', fonte[2][0], '|', e)
 
+        # alterna as fontes dentro da secao, para nenhuma ocupar tudo
         for secao, listas in por_secao.items():
-            maior = max([len(x) for x in listas] or [0])
-            por_secao[secao] = [x[i] for i in range(maior) for x in listas if i < len(x)]
-
-        if not por_secao.get('Brasil') or not por_secao.get('Mundo'):
-            try:
-                brasil, mundo = [], []
-                for titulo, link, data in self.itens_rss(RESERVA):
-                    if self.recente(data):
-                        alvo = mundo if '/internacional/' in link else brasil
-                        alvo.append({'title': titulo, 'url': link, 'description': 'Agência Brasil',
-                                     'date': data.astimezone(BRT).strftime('%d/%m, %Hh%M')})
-                por_secao['Brasil'] = por_secao.get('Brasil') or brasil
-                por_secao['Mundo'] = por_secao.get('Mundo') or mundo
-                self.log('RESERVA OK  Agência Brasil')
-            except Exception as e:
-                falhas.append('Agência Brasil')
-                self.log.warn('RESERVA FALHOU', e)
+            if listas and isinstance(listas[0], list):
+                maior = max(len(x) for x in listas)
+                por_secao[secao] = [x[i] for i in range(maior) for x in listas if i < len(x)]
 
         for secao, (_, materia) in self.da_semana.items():
             if not por_secao.get(secao):
                 por_secao[secao] = [materia]
 
-        # Puxa inscricoes e editais de cinema e cultura para a primeira secao.
+        # Puxa inscricoes e editais para a primeira secao.
         for secao in ('Cinema e festivais', 'Políticas do audiovisual', 'Artes visuais', 'Natal e RN'):
             chamadas = [m for m in por_secao.get(secao, []) if CHAMADA.search(m['title'])]
             por_secao['Inscrições e editais'] += chamadas
             por_secao[secao] = [m for m in por_secao.get(secao, []) if m not in chamadas]
 
-        if ENSAIO_DE_DOMINGO and self.agora.weekday() == 6:
-            try:
-                por_secao['Ensaio de domingo'] = self.ensaio()
-            except Exception as e:
-                falhas.append('WeimarCinema')
-                self.log.warn('ENSAIO FALHOU', e)
+        especiais = [('Manchetes internacionais', self.manchetes, True),
+                     ('Em cartaz em Natal', self.em_cartaz, self.agora.weekday() == DIA_EM_CARTAZ),
+                     ('Leitura de domingo', self.leitura, self.agora.weekday() == 6)]
+        for secao, funcao, hoje in especiais:
+            if hoje and limites.get(secao):
+                try:
+                    por_secao[secao] = funcao()
+                except Exception as e:
+                    falhas.append(secao)
+                    self.log.warn('SECAO FALHOU', secao, e)
 
         if falhas:
-            self.log.warn('RESUMO: fontes que falharam hoje:', ', '.join(falhas))
+            self.log.warn('RESUMO: o que falhou hoje:', ', '.join(falhas))
         jornal, usados = [], set()
         for secao, limite in SECOES:
             materias = []
